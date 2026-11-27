@@ -83,6 +83,14 @@ start() {
   echo "== Server: mongodb"; compose_server mongodb up -d
   echo "== Server: refbox + frontend"; compose_server refbox up -d
   wait_refbox
+  # the refbox can start before MongoDB accepts connections and then dies with "No suitable servers found"
+  # (seen 2026-11-15/16): detect that and restart only the refbox container
+  for _ in 1 2 3; do
+    sleep 6
+    docker logs --since 10s refbox 2>&1 | grep -q "No suitable servers found" || break
+    echo "== refbox started before MongoDB was ready: restarting it"
+    docker restart refbox >/dev/null; wait_refbox
+  done
   # what rc_start did with RC_AUTO_SETUP: set team names
   (load_env
    if [ -n "${RC_CYAN:-}" ]; then docker exec refbox rcll-refbox-instruct -c"$RC_CYAN" >/dev/null && echo "CYAN    = $RC_CYAN"; fi
